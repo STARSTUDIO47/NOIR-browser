@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>NOIR</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#0a0a0a;color:#eee;font-family:'Segoe UI',Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+#bar{height:50px;display:flex;align-items:center;gap:6px;padding:0 10px;background:#101010;border-bottom:1px solid #222;flex-shrink:0}
+.nav,#gigoBtn,.win{border:1px solid transparent;cursor:pointer;border-radius:8px;transition:all .22s ease;background:#1a1a1a;color:#ccc;font-size:15px;line-height:1}
+.nav{width:36px;height:32px}
+.nav:hover{background:#242424;color:#fff;transform:translateY(-1px)}
+#addr{flex:1;height:32px;background:#161616;border:1px solid #2a2a2a;border-radius:16px;color:#eee;padding:0 14px;font-size:14px;outline:none;transition:border-color .25s,box-shadow .25s}
+#addr:focus{border-color:#555;box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+#gigoBtn{height:32px;padding:0 12px;font-weight:700;font-size:12px;letter-spacing:1px;color:#e8b13c;background:#1c1608;border:1px solid #5a4414}
+#gigoBtn:hover{background:#2a2009;box-shadow:0 0 12px rgba(232,177,60,.35);transform:translateY(-1px)}
+.win{width:36px;height:32px;font-size:13px}
+#bClose{background:#2a1114;color:#ff6b70;border:1px solid #5a2226}
+#bClose:hover{background:#e5484d;color:#fff;box-shadow:0 0 12px rgba(229,72,77,.4)}
+#bMin:hover{background:#242424;color:#fff}
+#view{flex:1;border:none;width:100%}
+#gigoPanel{position:fixed;top:58px;right:12px;width:340px;max-width:calc(100vw - 24px);height:70vh;background:#121212;border:1px solid #2a2a2a;border-radius:14px;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.7);animation:rise .3s ease;z-index:10}
+#gigoPanel.hidden{display:none}
+.ghead{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #242424;font-weight:700;color:#e8b13c;font-size:14px}
+.gdot{width:8px;height:8px;border-radius:50%;background:#e8b13c;animation:pulse 1.6s infinite}
+#gClose{margin-left:auto;background:none;border:none;color:#777;cursor:pointer;font-size:14px;transition:.2s}
+#gClose:hover{color:#fff}
+#gMsgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg{padding:10px 12px;border-radius:12px;max-width:88%;white-space:pre-line;font-size:13.5px;line-height:1.5;animation:rise .25s ease;word-break:break-word}
+.msg.user{align-self:flex-end;background:#1d1d1d;color:#eee;border:1px solid #2e2e2e}
+.msg.gigo{align-self:flex-start;background:#1c1608;color:#f3e3bd;border:1px solid #4a3a12}
+#gForm{display:flex;gap:8px;padding:10px;border-top:1px solid #242424}
+#gInput{flex:1;background:#161616;border:1px solid #2a2a2a;border-radius:10px;color:#eee;padding:9px 12px;font-size:13px;outline:none;transition:.22s}
+#gInput:focus{border-color:#5a4414}
+#gForm button{background:#1c1608;border:1px solid #5a4414;color:#e8b13c;border-radius:10px;width:40px;cursor:pointer;transition:.22s;font-size:14px}
+#gForm button:hover{background:#2a2009;box-shadow:0 0 10px rgba(232,177,60,.3)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+::-webkit-scrollbar{width:8px}
+::-webkit-scrollbar-track{background:#0a0a0a}
+::-webkit-scrollbar-thumb{background:#2a2a2a;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="bar">
+  <button class="nav" id="bBack" title="Назад">&#8249;</button>
+  <button class="nav" id="bFwd" title="Вперёд">&#8250;</button>
+  <button class="nav" id="bReload" title="Обновить">&#8635;</button>
+  <button class="nav" id="bHome" title="Дом">&#9670;</button>
+  <input id="addr" placeholder="Поиск в NOIR или адрес сайта" spellcheck="false">
+  <button id="gigoBtn" title="GIGO 1.0">GIGO</button>
+  <button class="win" id="bMin" title="Свернуть">&#8211;</button>
+  <button class="win close" id="bClose" title="Закрыть">&#10005;</button>
+</div>
+<webview id="view" src="about:blank" partition="persist:noir" allowpopups></webview>
+<div id="gigoPanel" class="hidden">
+  <div class="ghead"><span class="gdot"></span><span>GIGO 1.0</span><button id="gClose">&#10005;</button></div>
+  <div id="gMsgs"></div>
+  <form id="gForm"><input id="gInput" placeholder="Спроси GIGO..." autocomplete="off"><button type="submit">&#10148;</button></form>
+</div>
+<script>
+const v = document.getElementById('view');
+const addr = document.getElementById('addr');
+const panel = document.getElementById('gigoPanel');
+const gMsgs = document.getElementById('gMsgs');
+const gInput = document.getElementById('gInput');
+const { ipcRenderer } = require('electron');
+
+let curNoirPage = 'home';
+let ready = false;
+let gigoWelcomed = false;
+
+v.addEventListener('dom-ready', () => {
+  if (!ready) { ready = true; loadNoir('home'); }
+});
+
+v.addEventListener('will-navigate', e => {
+  if (/^noir:\/\//i.test(e.url)) { e.preventDefault(); handleNoir(e.url); }
+});
+
+v.addEventListener('did-navigate', e => syncAddr(e.url));
+v.addEventListener('did-navigate-in-page', e => syncAddr(e.url));
+
+function syncAddr(url) {
+  addr.value = url.indexOf('data:') === 0 ? 'noir://' + curNoirPage : url;
+}
+
+function handleNoir(url) {
+  const m = url.match(/^noir:\/\/([^?]*)(?:\?(.*))?$/i);
+  const page = (m && m[1]) || 'home';
+  const qs = new URLSearchParams(m && m[2] ? m[2] : '');
+  if (page === 'gigo') {
+    openGigo();
+    const q = qs.get('q');
+    if (q) gigoAsk(q);
+    return;
+  }
+  loadNoir(page || 'home');
+}
+
+function isUrl(s) {
+  if (/^(https?:\/\/|noir:\/\/)/i.test(s)) return true;
+  return /^[^\s]+\.[^\s]{2,}([\/?#].*)?$/.test(s.trim());
+}
+
+function go() {
+  const q = addr.value.trim();
+  if (!q) return;
+  if (/^noir:\/\//i.test(q)) { handleNoir(q); return; }
+  if (isUrl(q)) { v.loadURL(/^https?:\/\//i.test(q) ? q : 'https://' + q); return; }
+  noirSearch(q);
+}
+
+addr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+
+document.getElementById('bBack').onclick = () => v.goBack();
+document.getElementById('bFwd').onclick = () => v.goForward();
+document.getElementById('bReload').onclick = () => v.reload();
+document.getElementById('bHome').onclick = () => loadNoir('home');
+document.getElementById('bClose').onclick = () => ipcRenderer.send('win-close');
+document.getElementById('bMin').onclick = () => ipcRenderer.send('win-min');
+document.getElementById('gigoBtn').onclick = () => openGigo();
+document.getElementById('gClose').onclick = () => closeGigo();
+document.getElementById('gForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = gInput.value.trim();
+  gInput.value = '';
+  if (q) gigoAsk(q);
+});
+
+function openGigo() {
+  panel.classList.remove('hidden');
+  if (!gigoWelcomed) {
+    gigoWelcomed = true;
+    addMsg('gigo', 'Привет! Я GIGO 1.0 — нейронка NOIR.\n\nСпроси что угодно: я полезу в интернет, найду ответ, сформулирую его и запомню. В следующий раз отвечу даже без сети.');
+  }
+  gInput.focus();
+}
+function closeGigo() { panel.classList.add('hidden'); }
+
+function addMsg(type, text) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + type;
+  d.textContent = text;
+  gMsgs.appendChild(d);
+  gMsgs.scrollTop = gMsgs.scrollHeight;
+  return d;
+}
+
+async function gigoAsk(q) {
+  if (!q) return;
+  openGigo();
+  addMsg('user', q);
+  const key = 'gigo_' + q.toLowerCase().trim();
+  const saved = localStorage.getItem(key);
+  if (saved) { addMsg('gigo', 'GIGO помнит:\n\n' + saved); return; }
+  const st = addMsg('gigo', 'GIGO изучает интернет...');
+  try {
+    const r = await fetch('https://ru.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=3&srsearch=' + encodeURIComponent(q));
+    const d = await r.json();
+    const hits = (d.query && d.query.search) || [];
+    if (!hits.length) {
+      st.textContent = 'Я ничего не нашёл по этому запросу. Попробуй сформулировать иначе — и я снова полезу в интернет.';
+      return;
+    }
+    const s2 = await fetch('https://ru.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(hits[0].title));
+    const sum = await s2.json();
+    let text = sum.extract || String(hits[0].snippet || '').replace(/<[^>]+>/g, '');
+    let link = sum.content_urls ? sum.content_urls.desktop.page : 'https://ru.wikipedia.org/wiki/' + encodeURIComponent(hits[0].title);
+    const answer = 'Коротко и по делу:\n\n' + text + '\n\nИсточник: ' + link;
+    localStorage.setItem(key, answer);
+    st.textContent = answer;
+  } catch (err) {
+    st.textContent = 'Нет связи с интернетом — GIGO не смог найти ответ. Проверь сеть и спроси ещё раз.';
+  }
+}
+
+// ---------- NOIR: svoi stranicy i svoj poisk ----------
+
+const CAT = [
+  ['YouTube', 'https://www.youtube.com', 'видео', 'ютуб видео ролики каналы клипы стримы'],
+  ['ВКонтакте', 'https://vk.com', 'соцсети', 'вк соцсеть друзья сообщения музыка'],
+  ['Telegram', 'https://web.telegram.org', 'соцсети', 'телеграм мессенджер чаты каналы'],
+  ['Одноклассники', 'https://ok.ru', 'соцсети', 'ок одноклассники соцсеть'],
+  ['Pinterest', 'https://ru.pinterest.com', 'картинки', 'пинтерест картинки идеи фото'],
+  ['Википедия', 'https://ru.wikipedia.org', 'знания', 'википедия статьи энциклопедия факты'],
+  ['GitHub', 'https://github.com', 'код', 'гитхаб код программирование проекты'],
+  ['Хабр', 'https://habr.com', 'код', 'хабр статьи программирование ит'],
+  ['Steam', 'https://store.steampowered.com', 'игры', 'стим игры магазин скидки'],
+  ['Epic Games', 'https://store.epicgames.com', 'игры', 'эпик игры магазин бесплатные'],
+  ['Roblox', 'https://www.roblox.com', 'игры', 'роблокс игры онлайн'],
+  ['itch.io', 'https://itch.io', 'игры', 'инди игры движки ресурсы'],
+  ['Chess.com', 'https://www.chess.com', 'игры', 'шахматы партии онлайн'],
+  ['Кинопоиск', 'https://www.kinopoisk.ru', 'кино', 'кинопоиск фильмы сериалы рейтинги'],
+  ['ИВИ', 'https://www.ivi.ru', 'кино', 'иви фильмы смотреть онлайн'],
+  ['Яндекс Музыка', 'https://music.yandex.ru', 'музыка', 'яндекс музыка песни треки'],
+  ['SoundCloud', 'https://soundcloud.com', 'музыка', 'саундклауд треки диджеи'],
+  ['Twitch', 'https://www.twitch.tv', 'стримы', 'твич стримы трансляции игры'],
+  ['Reddit', 'https://www.reddit.com', 'форумы', 'реддит обсуждения посты'],
+  ['Госуслуги', 'https://www.gosuslugi.ru', 'сервисы', 'госуслуги документы справки'],
+  ['Авито', 'https://www.avito.ru', 'покупки', 'авито объявления купить продать'],
+  ['Ozon', 'https://www.ozon.ru', 'покупки', 'озон магазин доставка заказы'],
+  ['Wildberries', 'https://www.wildberries.ru', 'покупки', 'вайлдберриз одежда обувь'],
+  ['DNS', 'https://www.dns-shop.ru', 'покупки', 'днс техника компьютеры ноутбуки'],
+  ['Яндекс', 'https://ya.ru', 'сервисы', 'яндекс поиск почта карты'],
+  ['Gmail', 'https://mail.google.com', 'почта', 'джимейл почта гугл письма'],
+  ['Notion', 'https://www.notion.so', 'работа', 'нотион заметки планирование'],
+  ['Canva', 'https://www.canva.com', 'творчество', 'канва дизайн графика презентации']
+].map(c => ({ n: c[0], u: c[1], c: c[2], t: c[3] }));
+
+const GUEST_CSS = ':root{}body{background:#0a0a0a;color:#e8e8e8;font-family:"Segoe UI",Arial,sans-serif;min-height:100vh}\
+.wrap{max-width:760px;margin:0 auto;padding:32px 20px}\
+.hero{display:flex;flex-direction:column;align-items:center;padding-top:14vh;animation:rise .5s ease}\
+.logo{font-size:56px;font-weight:800;letter-spacing:14px;color:#fff}\
+.logo.sm{font-size:22px;letter-spacing:4px;color:#e8b13c}\
+.tag{color:#888;margin:10px 0 28px;font-size:15px}\
+.sform{display:flex;gap:10px;max-width:560px;width:100%;margin:0 auto}\
+.sform input{flex:1;background:#161616;border:1px solid #2c2c2c;border-radius:22px;padding:12px 18px;color:#eee;font-size:15px;outline:none;transition:.25s}\
+.sform input:focus{border-color:#8a6c22;box-shadow:0 0 0 3px rgba(232,177,60,.12)}\
+.sform button{background:#1c1608;color:#e8b13c;border:1px solid #5a4414;border-radius:22px;padding:0 22px;cursor:pointer;transition:.25s;font-size:14px}\
+.sform button:hover{background:#2a2009;box-shadow:0 0 14px rgba(232,177,60,.3)}\
+.tiles{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:36px}\
+.tile{width:150px;padding:14px;background:#121212;border:1px solid #232323;border-radius:12px;text-decoration:none;color:#ddd;display:flex;flex-direction:column;gap:4px;transition:.25s;animation:rise .4s ease backwards}\
+.tile:hover{border-color:#3a3a3a;transform:translateY(-3px);background:#181818}\
+.tname{font-weight:600}\
+.tcat{font-size:12px;color:#777}\
+.res{display:block;padding:14px 16px;margin-bottom:10px;background:#111;border:1px solid #232323;border-radius:12px;text-decoration:none;transition:.22s;animation:rise .35s ease backwards}\
+.res:hover{border-color:#3a3a3a;background:#171717;transform:translateX(4px)}\
+.rname{font-size:16px;font-weight:700;color:#fff}\
+.rcat{font-size:12px;color:#e8b13c;margin:2px 0}\
+.rurl{font-size:12px;color:#6a6a6a;word-break:break-all}\
+.count{color:#777;font-size:13px;margin:6px 0 18px}\
+.gigocard{margin-top:26px;padding:18px;background:#1c1608;border:1px solid #4a3a12;border-radius:14px;animation:rise .3s ease}\
+.gt{font-weight:700;color:#e8b13c}\
+.gd{color:#c9b98d;font-size:13px;margin:6px 0 12px}\
+.gbtn{display:inline-block;padding:9px 18px;border-radius:20px;background:#2a2009;color:#e8b13c;border:1px solid #5a4414;text-decoration:none;font-size:13px;transition:.25s}\
+.gbtn:hover{background:#3a2c0e;box-shadow:0 0 14px rgba(232,177,60,.3)}\
+.empty{padding:22px;background:#111;border:1px dashed #333;border-radius:12px;color:#999;line-height:1.6}\
+.foot{margin-top:28px;color:#666;font-size:13px}\
+.foot a{color:#e8b13c;text-decoration:none}\
+.foot a:hover{text-decoration:underline}\
+.sq2{color:#aaa;font-size:14px;margin-top:6px}\
+p{line-height:1.7;color:#c9c9c9;margin:10px 0}\
+h2{color:#fff;margin:22px 0 8px;font-size:18px}\
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}\
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}';
+
+const HEAD = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + GUEST_CSS + '</style></head><body>';
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function loadNoir(page) {
+  curNoirPage = page;
+  let body = '';
+  if (page === 'about') body = aboutBody();
+  else body = homeBody();
+  v.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(HEAD + body + '</body></html>'));
+}
+
+function homeBody() {
+  let tiles = '';
+  CAT.slice(0, 8).forEach((c, i) => {
+    tiles += '<a class="tile" style="animation-delay:' + (i * 0.06) + 's" href="' + c.u + '"><span class="tname">' + esc(c.n) + '</span><span class="tcat">' + esc(c.c) + '</span></a>';
+  });
+  return '<div class="hero">' +
+    '<div class="logo">NOIR</div>' +
+    '<div class="tag">Твой браузер. Твой поиск. Твоя нейронка.</div>' +
+    '<form class="sform" onsubmit="return nsearch(this)">' +
+    '<input id="sq" placeholder="Поиск в NOIR Search..." autocomplete="off">' +
+    '<button type="submit">Найти</button></form>' +
+    '<div class="tiles">' + tiles + '</div>' +
+    '<div class="foot" style="margin-top:34px"><a href="noir://about">О NOIR</a></div>' +
+    '</div>' +
+    '<script>function nsearch(f){var q=document.getElementById("sq").value.trim();if(q)location.href="noir://search?q="+encodeURIComponent(q);return false;}<\/script>';
+}
+
+function aboutBody() {
+  return '<div class="wrap">' +
+    '<div class="logo sm">NOIR 1.3 beta</div>' +
+    '<h2>Что это</h2>' +
+    '<p>NOIR — собственный браузер со своим поиском NOIR Search, своими страницами noir:// и нейронкой GIGO 1.0. Чёрный стиль, плавные анимации, всё своё.</p>' +
+    '<h2>NOIR Search</h2>' +
+    '<p>Поиск NOIR ищет в собственной базе сайтов: в базе уже почти три десятка сайтов по темам — видео, соцсети, игры, кино, музыка, покупки и другие. База растёт с каждой версией.</p>' +
+    '<h2>GIGO 1.0</h2>' +
+    '<p>Нейронка GIGO питается интернетом: находит информацию, формулирует ответ и запоминает его в своей базе. Зададите тот же вопрос позже — ответит сразу, даже без сети.</p>' +
+    '<h2>Свои страницы</h2>' +
+    '<p>Впишите в адресную строку <b>noir://home</b> — главная, <b>noir://about</b> — эта страница.</p>' +
+    '<div class="foot" style="margin-top:26px"><a href="noir://home">На главную</a></div>' +
+    '</div>';
+}
+
+function noirSearch(q) {
+  const query = q.trim();
+  if (!query) return;
+  curNoirPage = 'search';
+  const ql = query.toLowerCase().split(/\s+/).filter(Boolean);
+  let hits = CAT.filter(c => ql.every(w => (c.n + ' ' + c.t + ' ' + c.c).toLowerCase().indexOf(w) !== -1));
+  if (!hits.length) hits = CAT.filter(c => ql.some(w => (c.n + ' ' + c.t + ' ' + c.c).toLowerCase().indexOf(w) !== -1));
+  let rows = hits.map((c, i) =>
+    '<a class="res" style="animation-delay:' + (i * 0.05) + 's" href="' + c.u + '">' +
+    '<div class="rname">' + esc(c.n) + '</div>' +
+    '<div class="rcat">' + esc(c.c) + '</div>' +
+    '<div class="rurl">' + esc(c.u) + '</div></a>').join('');
+  if (!rows) {
+    rows = '<div class="empty">В базе NOIR пока нет сайтов по запросу «' + esc(query) + '».<br><br>NOIR Search ищет только в своей базе — она растёт с каждой версией.<br><br>А GIGO знает больше: спросите его.</div>';
+  }
+  const gigoBlock = '<div class="gigocard"><div class="gt">Не нашлось? Спросите GIGO 1.0</div>' +
+    '<div class="gd">GIGO полезет в интернет, найдёт ответ и запомнит его в своей базе.</div>' +
+    '<a class="gbtn" href="noir://gigo?q=' + encodeURIComponent(query) + '">Спросить GIGO</a></div>';
+  const body = '<div class="wrap">' +
+    '<span class="logo sm">NOIR Search</span>' +
+    '<div class="sq2">Запрос: «' + esc(query) + '»</div>' +
+    '<div class="count">Найдено в базе NOIR: ' + hits.length + '</div>' +
+    rows + gigoBlock +
+    '<div class="foot"><a href="noir://home">На главную</a> · <a href="noir://about">О NOIR</a></div>' +
+    '</div>';
+  v.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(HEAD + body + '</body></html>'));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+NOIR 1.3 beta
+=============
+
+KAK ZAPUSTIT:
+1. Raspakujte ves arhiv v odnu papku (lyubuyu).
+2. Zapustite START.bat dvojnym shchelchkom.
+3. Pervyj zapusk skachaet dvizhok (2-5 minut). Dalshe bystro.
+
+CHTO VNUTRI:
+- NOIR Search - svoj poisk: ishet v sobstvennoj baze NOIR.
+- Svoi stranicy: noir://home, noir://about - vhodyat v adresnuyu stroku.
+- GIGO 1.0 - zhyoltaya knopka GIGO sprava sverhu.
+  Nejronka ishet otvety v internete i zapominaet ikh.
+- Krasnyj krestik sprava sverhu zakryvaet brauzer.
+- Chyornyj stil i plavnye animacii.
+
+EST VOPROSY - napishe Alise.
