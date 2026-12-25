@@ -26,4 +26,4 @@ Electron, HTML, CSS, JavaScript
 - **1.1–1.2 beta** — GIGO, close and minimize buttons
 
 ---
-#We will make your search better.
+# We will make your search better.
